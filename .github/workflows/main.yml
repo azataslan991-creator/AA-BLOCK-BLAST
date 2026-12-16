@@ -1,0 +1,54 @@
+
+name: AA BLOCK BLAST Android Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Extract ZIP
+        run: |
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          test -n "$ZIP"
+          mkdir extracted
+          unzip -q "$ZIP" -d extracted
+
+      - name: Install and Build
+        run: |
+          ROOT=$(dirname "$(find extracted -name package.json | head -n 1)")
+          cd "$ROOT"
+          npm install
+          npm run build --if-present
+          npx cap sync android
+
+      - name: Build AAB
+        run: |
+          ROOT=$(dirname "$(find extracted -name package.json | head -n 1)")
+          cd "$ROOT/android"
+          chmod +x gradlew
+          ./gradlew bundleRelease
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: AA-BLOCK-BLAST-AAB
+          path: extracted/**/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          
