@@ -40,16 +40,48 @@ jobs:
           npm run build --if-present
           npx cap sync android
 
+      - name: Prepare Signing Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/release-keystore.jks"
+          else
+            cp "$GITHUB_WORKSPACE/.github/release-keystore.jks" "$GITHUB_WORKSPACE/release-keystore.jks"
+          fi
+          test -s "$GITHUB_WORKSPACE/release-keystore.jks"
+
       - name: Build AAB
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/release-keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'BlockBlast2026Release!' }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'aablockblast' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || 'BlockBlast2026Release!' }}
         run: |
           ROOT=$(dirname "$(find extracted -name "package.json" -maxdepth 4 | head -n 1)")
           cd "$ROOT/android"
           chmod +x gradlew
           ./gradlew bundleRelease
+          ./gradlew assembleRelease
+
+      - name: Verify Signatures
+        run: |
+          AAB=$(find . -name '*.aab' -path '*release*' | head -n 1)
+          APK=$(find . -name '*.apk' -path '*release*' | head -n 1)
+          test -n "$AAB"
+          test -n "$APK"
+          keytool -printcert -jarfile "$AAB"
+          keytool -printcert -jarfile "$APK"
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
         with:
           name: app-release-aab
           path: "**/android/app/build/outputs/bundle/release/*.aab"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: "**/android/app/build/outputs/apk/release/*.apk"
 
